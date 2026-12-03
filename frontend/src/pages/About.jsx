@@ -226,9 +226,9 @@ function About() {
             <h3>EXPLORE</h3>
             <Link to="/">Home</Link>
             <Link to="/shop">Shop</Link>
-            <a href="/#marketplace" onClick={goToMarketplace}>
-              Collections
-            </a>
+          <Link to="/#marketplace">
+  Collections
+</Link>
             <Link to="/about">About</Link>
           </div>
 
