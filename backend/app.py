@@ -61,7 +61,10 @@ app.config["SESSION_COOKIE_SECURE"] = (
 CORS(
     app,
     supports_credentials=True,
-    origins=["http://localhost:5173"]
+    origins=[
+        "http://localhost:5173",
+        "https://market-sphere-psi.vercel.app"
+    ]
 )
 
 # Register existing application blueprints.
