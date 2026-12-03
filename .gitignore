@@ -1,0 +1,17 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+.env
+
+# React
+node_modules/
+dist/
+
+# Uploaded files
+backend/static/uploads/
+
+# Editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db
