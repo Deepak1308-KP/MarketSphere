@@ -77,7 +77,7 @@ function Profile() {
     const fetchProfile = async () => {
       try {
         const response = await fetch(
-          'http://localhost:5000/api/auth/me',
+          `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/me`,
           { credentials: 'include' }
         )
 
@@ -93,7 +93,7 @@ function Profile() {
         // Fetch additional store information for seller accounts.
         if (profile.role === 'seller') {
           const sellerResponse = await fetch(
-            'http://localhost:5000/api/seller/profile',
+            `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/seller/profile`,
             { credentials: 'include' }
           )
 
@@ -189,7 +189,7 @@ function Profile() {
       setSaving(true)
 
       const response = await fetch(
-        'http://localhost:5000/api/auth/profile',
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/profile`,
         {
           method: 'PUT',
           credentials: 'include',
@@ -240,7 +240,7 @@ function Profile() {
   const handleLogout = async () => {
     try {
       const response = await fetch(
-        'http://localhost:5000/api/auth/logout',
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/logout`,
         {
           method: 'POST',
           credentials: 'include'

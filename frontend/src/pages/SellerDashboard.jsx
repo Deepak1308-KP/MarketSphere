@@ -75,7 +75,7 @@ function SellerDashboard() {
       setError('')
 
       const response = await fetch(
-        'http://localhost:5000/api/seller/dashboard',
+      `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/seller/dashboard`,
         {
           method: 'GET',
           credentials: 'include'

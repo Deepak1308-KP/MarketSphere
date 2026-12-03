@@ -11,7 +11,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from '../context/StoreContext.jsx'
 
-const BASE_URL = 'http://localhost:5000'
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const API_URL = `${BASE_URL}/api/products`
 
 // Product-specific fallback images.
