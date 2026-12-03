@@ -63,7 +63,8 @@ CORS(
     supports_credentials=True,
     origins=[
         "http://localhost:5173",
-        "https://market-sphere-psi.vercel.app"
+        "https://market-sphere-psi.vercel.app",
+        "https://market-sphere-hby6vwrko-deepak-k-p.vercel.app"
     ]
 )
 
