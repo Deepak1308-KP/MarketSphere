@@ -513,17 +513,18 @@ function Shop() {
                   {/* Product image */}
                   <div className="shop-product-image">
                     <Link to={`/product/${product.id}`}>
-                      <img
-                        src={product.image}
-                        alt={product.name}
-                        loading="lazy"
-                       onError={event => {
-  event.currentTarget.onerror = null
+                    <img
+  src={product.image}
+  alt={product.name}
+  loading="eager"
+  decoding="async"
+  fetchPriority="high"
+  onError={event => {
+    event.currentTarget.onerror = null
 
-  // Keep a failed backend image from showing an unrelated category image.
-  event.currentTarget.src =
-    'https://placehold.co/600x600/f3f4f6/374151?text=Image+Unavailable'
-}}
+    event.currentTarget.src =
+      'https://placehold.co/600x600/f3f4f6/374151?text=Image+Unavailable'
+  }}
                       />
                     </Link>
 
