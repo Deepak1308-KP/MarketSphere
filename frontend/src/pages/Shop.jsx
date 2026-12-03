@@ -517,13 +517,13 @@ function Shop() {
                         src={product.image}
                         alt={product.name}
                         loading="lazy"
-                        onError={event => {
-                          event.currentTarget.onerror = null
-                          event.currentTarget.src = getProductImage(
-                            product.name,
-                            product.category
-                          )
-                        }}
+                       onError={event => {
+  event.currentTarget.onerror = null
+
+  // Keep a failed backend image from showing an unrelated category image.
+  event.currentTarget.src =
+    'https://placehold.co/600x600/f3f4f6/374151?text=Image+Unavailable'
+}}
                       />
                     </Link>
 
