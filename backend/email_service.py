@@ -1,11 +1,12 @@
 
 import os
-import smtplib
+import json
 import secrets
-from datetime import datetime, timedelta
-from email.message import EmailMessage
-from html import escape
+import urllib.request
+import urllib.error
 
+from datetime import datetime, timedelta
+from html import escape
 from werkzeug.security import generate_password_hash
 
 
@@ -46,25 +47,25 @@ def create_verification_otp(cursor, user_id):
 
 
 # --------------------------------------------------
-# SEND OTP THROUGH ADMIN GMAIL ACCOUNT
+# SEND OTP THROUGH RESEND EMAIL API
 # --------------------------------------------------
 def send_verification_email(receiver_email, full_name, otp):
 
-    sender_email = os.getenv("MAIL_USERNAME")
-    sender_password = os.getenv("MAIL_PASSWORD")
-    sender_name = os.getenv("MAIL_DEFAULT_SENDER", sender_email)
+    # Read API credentials from Render environment variables.
+    api_key = os.getenv("RESEND_API_KEY")
 
-    if not sender_email or not sender_password:
-        raise ValueError("Gmail SMTP credentials are missing")
+    sender_email = os.getenv(
+        "MAIL_DEFAULT_SENDER",
+        "MarketSphere <onboarding@resend.dev>"
+    )
 
-    message = EmailMessage()
+    if not api_key:
+        raise ValueError("Resend API key is missing")
 
-    message["Subject"] = "Verify your MarketSphere account"
-    message["From"] = sender_name
-    message["To"] = receiver_email
+    safe_name = escape(full_name)
 
-    message.set_content(
-        f"""
+    # Plain-text email content.
+    text_content = f"""
 Hello {full_name},
 
 Welcome to MarketSphere!
@@ -78,51 +79,74 @@ If you did not create this account, please ignore this email.
 Thank you,
 MarketSphere Team
 """
+
+    # HTML email content.
+    html_content = f"""
+    <html>
+        <body style="font-family: Arial, sans-serif;">
+            <h2>Welcome to MarketSphere!</h2>
+
+            <p>Hello {safe_name},</p>
+
+            <p>Please verify your email address using this OTP:</p>
+
+            <div style="
+                background: #f1f5f2;
+                padding: 18px;
+                text-align: center;
+                font-size: 30px;
+                font-weight: bold;
+                letter-spacing: 8px;
+                color: #28584b;
+            ">
+                {otp}
+            </div>
+
+            <p>This OTP is valid for <strong>10 minutes</strong>.</p>
+
+            <p>If you did not create this account, ignore this email.</p>
+
+            <p>Thank you,<br>MarketSphere Team</p>
+        </body>
+    </html>
+    """
+
+    # Prepare the email API request.
+    payload = {
+        "from": sender_email,
+        "to": [receiver_email],
+        "subject": "Verify your MarketSphere account",
+        "text": text_content,
+        "html": html_content
+    }
+
+    request = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        method="POST"
     )
 
-    safe_name = escape(full_name)
+    # Send the email using HTTPS instead of SMTP.
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
 
-    message.add_alternative(
-        f"""
-        <html>
-            <body style="font-family: Arial, sans-serif;">
-                <h2>Welcome to MarketSphere!</h2>
+            if response.status not in (200, 201):
+                raise RuntimeError("Email API request failed")
 
-                <p>Hello {safe_name},</p>
+            return True
 
-                <p>Please verify your email address using this OTP:</p>
+    except urllib.error.HTTPError as error:
+        error_message = error.read().decode("utf-8")
+        raise RuntimeError(
+            f"Resend email API error: {error_message}"
+        ) from error
 
-                <div style="
-                    background: #f1f5f2;
-                    padding: 18px;
-                    text-align: center;
-                    font-size: 30px;
-                    font-weight: bold;
-                    letter-spacing: 8px;
-                    color: #28584b;
-                ">
-                    {otp}
-                </div>
-
-                <p>This OTP is valid for <strong>10 minutes</strong>.</p>
-
-                <p>If you did not create this account, ignore this email.</p>
-
-                <p>Thank you,<br>MarketSphere Team</p>
-            </body>
-        </html>
-        """,
-        subtype="html"
-    )
-
-    # Connect securely to Gmail using TLS.
-    with smtplib.SMTP(
-        os.getenv("MAIL_SERVER", "smtp.gmail.com"),
-        int(os.getenv("MAIL_PORT", "587"))
-    ) as server:
-
-        server.starttls()
-        server.login(sender_email, sender_password)
-        server.send_message(message)
-
-    return True
+    except urllib.error.URLError as error:
+        raise RuntimeError(
+            f"Could not connect to email API: {error.reason}"
+        ) from error
