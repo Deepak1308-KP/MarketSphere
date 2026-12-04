@@ -1,5 +1,8 @@
 
 import os
+import smtplib
+
+from email.message import EmailMessage
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
@@ -11,31 +14,58 @@ from seller import seller
 from products import products_bp
 from orders import orders_bp
 
-import smtplib
-from email.message import EmailMessage
 
+# --------------------------------------------------
+# LOAD ENVIRONMENT VARIABLES
+# --------------------------------------------------
 
-
-# Load environment variables from backend/.env.
 load_dotenv()
 
 app = Flask(__name__)
 
-# Gmail SMTP configuration for email verification.
+
+# --------------------------------------------------
+# FLASK SESSION AND SECURITY CONFIGURATION
+# --------------------------------------------------
+
+# Support both environment variable names for compatibility.
+SECRET_KEY = os.getenv("SECRET_KEY") or os.getenv("FLASK_SECRET_KEY")
+
+if not SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY is missing. Configure it in Render Environment."
+    )
+
+app.config["SECRET_KEY"] = SECRET_KEY
+
+# Allow secure sessions between the Vercel frontend and Render backend.
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "None"
+app.config["SESSION_COOKIE_SECURE"] = True
+
+# Limit incoming request size to 5 MB.
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+
+
+# --------------------------------------------------
+# GMAIL SMTP CONFIGURATION
+# --------------------------------------------------
+
 app.config["MAIL_SERVER"] = os.getenv(
     "MAIL_SERVER", "smtp.gmail.com"
 )
+
 app.config["MAIL_PORT"] = int(
     os.getenv("MAIL_PORT", "587")
 )
+
 app.config["MAIL_USE_TLS"] = True
 app.config["MAIL_USERNAME"] = os.getenv("MAIL_USERNAME")
 app.config["MAIL_PASSWORD"] = os.getenv("MAIL_PASSWORD")
+
 app.config["MAIL_DEFAULT_SENDER"] = os.getenv(
     "MAIL_DEFAULT_SENDER"
 )
-
-
 
 # Admin email address that receives contact messages.
 ADMIN_EMAIL = os.getenv(
@@ -43,21 +73,13 @@ ADMIN_EMAIL = os.getenv(
     app.config["MAIL_USERNAME"]
 )
 
-# Limit incoming request size to 5 MB.
-app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 
+# --------------------------------------------------
+# CORS CONFIGURATION
+# --------------------------------------------------
 
-
-# Configure Flask session security.
-app.secret_key = os.getenv("FLASK_SECRET_KEY")
-
-app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = (
-    os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
-)
-
-# Allow the React frontend to communicate with Flask.
+# Allow the React frontend to communicate with Flask
+# and send/receive authentication cookies.
 CORS(
     app,
     supports_credentials=True,
@@ -68,12 +90,20 @@ CORS(
     ]
 )
 
-# Register existing application blueprints.
+
+# --------------------------------------------------
+# REGISTER APPLICATION BLUEPRINTS
+# --------------------------------------------------
+
 app.register_blueprint(auth)
 app.register_blueprint(seller)
 app.register_blueprint(products_bp)
 app.register_blueprint(orders_bp)
 
+
+# --------------------------------------------------
+# HOME ROUTE
+# --------------------------------------------------
 
 @app.route("/")
 def home():
@@ -82,7 +112,10 @@ def home():
     })
 
 
-# Check MySQL database connection.
+# --------------------------------------------------
+# DATABASE HEALTH CHECK
+# --------------------------------------------------
+
 @app.route("/api/health")
 def database_test():
     try:
@@ -108,7 +141,10 @@ def database_test():
         }), 500
 
 
-# Buyer dashboard welcome endpoint.
+# --------------------------------------------------
+# BUYER DASHBOARD
+# --------------------------------------------------
+
 @app.route("/api/buyer/dashboard")
 @role_required("buyer")
 def buyer_dashboard():
@@ -117,7 +153,10 @@ def buyer_dashboard():
     })
 
 
-# Admin dashboard with real marketplace statistics.
+# --------------------------------------------------
+# ADMIN DASHBOARD
+# --------------------------------------------------
+
 @app.route("/api/admin/dashboard")
 @role_required("admin")
 def admin_dashboard():
@@ -129,9 +168,7 @@ def admin_dashboard():
         connection = get_db_connection()
         cursor = connection.cursor()
 
-        # ------------------------------------------
         # 1. Get user statistics.
-        # ------------------------------------------
         cursor.execute("""
             SELECT
                 COUNT(*),
@@ -144,9 +181,7 @@ def admin_dashboard():
 
         user_data = cursor.fetchone()
 
-        # ------------------------------------------
         # 2. Get product statistics.
-        # ------------------------------------------
         cursor.execute("""
             SELECT
                 COUNT(*),
@@ -160,9 +195,7 @@ def admin_dashboard():
 
         product_data = cursor.fetchone()
 
-        # ------------------------------------------
         # 3. Get order statistics.
-        # ------------------------------------------
         cursor.execute("""
             SELECT
                 COUNT(*),
@@ -176,9 +209,7 @@ def admin_dashboard():
 
         order_data = cursor.fetchone()
 
-        # ------------------------------------------
         # 4. Get successful payment and revenue data.
-        # ------------------------------------------
         cursor.execute("""
             SELECT
                 COUNT(DISTINCT CASE
@@ -197,9 +228,7 @@ def admin_dashboard():
 
         payment_data = cursor.fetchone()
 
-        # ------------------------------------------
         # 5. Get category count.
-        # ------------------------------------------
         cursor.execute("""
             SELECT COUNT(*)
             FROM categories
@@ -207,9 +236,7 @@ def admin_dashboard():
 
         category_data = cursor.fetchone()
 
-        # ------------------------------------------
         # 6. Get the latest pending products.
-        # ------------------------------------------
         cursor.execute("""
             SELECT
                 p.id,
@@ -248,9 +275,7 @@ def admin_dashboard():
                 "store_name": row[7]
             })
 
-        # ------------------------------------------
         # 7. Get the latest marketplace orders.
-        # ------------------------------------------
         cursor.execute("""
             SELECT
                 o.id,
@@ -291,9 +316,7 @@ def admin_dashboard():
                 "payment_status": row[6]
             })
 
-        # ------------------------------------------
         # 8. Return dashboard information.
-        # ------------------------------------------
         return jsonify({
             "message": "Admin dashboard loaded successfully",
 
@@ -343,9 +366,9 @@ def admin_dashboard():
             connection.close()
 
 
-# ------------------------------------------
+# --------------------------------------------------
 # ADMIN USER MANAGEMENT
-# ------------------------------------------
+# --------------------------------------------------
 
 # 1. Get all marketplace users.
 @app.route("/api/admin/users", methods=["GET"])
@@ -359,7 +382,6 @@ def get_admin_users():
         connection = get_db_connection()
         cursor = connection.cursor()
 
-        # Fetch buyers and sellers with their store information.
         cursor.execute("""
             SELECT
                 u.id,
@@ -426,7 +448,6 @@ def update_user_status(user_id):
         data = request.get_json() or {}
         new_status = data.get("status")
 
-        # Accept only valid account statuses.
         if new_status not in ["active", "blocked"]:
             return jsonify({
                 "message": "Status must be active or blocked"
@@ -434,11 +455,8 @@ def update_user_status(user_id):
 
         connection = get_db_connection()
         cursor = connection.cursor()
-        
-        
-        
 
-        # Only buyer and seller accounts can be managed here.
+        # Only buyer and seller accounts can be managed.
         cursor.execute("""
             SELECT role
             FROM users
@@ -457,7 +475,6 @@ def update_user_status(user_id):
                 "message": "Admin accounts cannot be modified here"
             }), 403
 
-        # Update the selected user's account status.
         cursor.execute("""
             UPDATE users
             SET status = %s,
@@ -491,12 +508,11 @@ def update_user_status(user_id):
             connection.close()
 
 
-
-# ------------------------------------------
+# --------------------------------------------------
 # ADMIN CONTACT MESSAGE MANAGEMENT
-# ------------------------------------------
+# --------------------------------------------------
 
-# 1. Get all contact messages submitted by buyers and sellers.
+# 1. Get all contact messages.
 @app.route("/api/admin/contact-messages", methods=["GET"])
 @role_required("admin")
 def get_admin_contact_messages():
@@ -508,7 +524,6 @@ def get_admin_contact_messages():
         connection = get_db_connection()
         cursor = connection.cursor()
 
-        # Fetch all contact messages, newest first.
         cursor.execute("""
             SELECT
                 id,
@@ -559,7 +574,7 @@ def get_admin_contact_messages():
             connection.close()
 
 
-# 2. Update a contact message status.
+# 2. Update contact message status.
 @app.route(
     "/api/admin/contact-messages/<int:message_id>/status",
     methods=["PATCH"]
@@ -574,7 +589,6 @@ def update_contact_message_status(message_id):
         data = request.get_json() or {}
         new_status = data.get("status")
 
-        # Accept only supported message statuses.
         if new_status not in ["new", "read", "replied"]:
             return jsonify({
                 "message": "Status must be new, read or replied"
@@ -583,7 +597,6 @@ def update_contact_message_status(message_id):
         connection = get_db_connection()
         cursor = connection.cursor()
 
-        # Check whether the contact message exists.
         cursor.execute("""
             SELECT id
             FROM contact_messages
@@ -597,7 +610,6 @@ def update_contact_message_status(message_id):
                 "message": "Contact message not found"
             }), 404
 
-        # Update the message status.
         cursor.execute("""
             UPDATE contact_messages
             SET status = %s
@@ -630,10 +642,9 @@ def update_contact_message_status(message_id):
             connection.close()
 
 
-
-# ------------------------------------------
+# --------------------------------------------------
 # CONTACT US - BUYER AND SELLER MESSAGES
-# ------------------------------------------
+# --------------------------------------------------
 
 @app.route("/api/contact", methods=["POST"])
 def submit_contact_message():
@@ -644,7 +655,7 @@ def submit_contact_message():
     try:
         data = request.get_json() or {}
 
-        # Get and clean the submitted form fields.
+        # Clean submitted form fields.
         full_name = str(data.get("full_name", "")).strip()
         email = str(data.get("email", "")).strip().lower()
         user_type = str(data.get("user_type", "")).strip().lower()
@@ -657,21 +668,30 @@ def submit_contact_message():
                 "message": "Please fill in all required fields."
             }), 400
 
-        # Validate field lengths and basic email format.
         if len(full_name) > 150:
-            return jsonify({"message": "Name is too long."}), 400
+            return jsonify({
+                "message": "Name is too long."
+            }), 400
 
         if len(email) > 255 or "@" not in email:
-            return jsonify({"message": "Enter a valid email address."}), 400
+            return jsonify({
+                "message": "Enter a valid email address."
+            }), 400
 
         if user_type not in ["buyer", "seller"]:
-            return jsonify({"message": "Invalid user type."}), 400
+            return jsonify({
+                "message": "Invalid user type."
+            }), 400
 
         if len(subject) > 255:
-            return jsonify({"message": "Subject is too long."}), 400
+            return jsonify({
+                "message": "Subject is too long."
+            }), 400
 
         if len(message) > 5000:
-            return jsonify({"message": "Message cannot exceed 5000 characters."}), 400
+            return jsonify({
+                "message": "Message cannot exceed 5000 characters."
+            }), 400
 
         # Save the message in MySQL.
         connection = get_db_connection()
@@ -718,13 +738,14 @@ Message:
 {message}
 """)
 
-            # Send the email using the existing Gmail SMTP settings.
+            # Send email using Gmail SMTP.
             with smtplib.SMTP(
                 app.config["MAIL_SERVER"],
                 app.config["MAIL_PORT"]
             ) as server:
 
                 server.starttls()
+
                 server.login(
                     app.config["MAIL_USERNAME"],
                     app.config["MAIL_PASSWORD"]
@@ -737,7 +758,6 @@ Message:
         except Exception as mail_error:
             print("Contact email error:", mail_error)
 
-        # The message remains saved even if email delivery fails.
         return jsonify({
             "message": (
                 "Your message was sent successfully."
@@ -765,16 +785,10 @@ Message:
         if connection:
             connection.close()
 
-# ===============================================================================
 
-# Configure Flask session security before starting the application.
-import os
+# --------------------------------------------------
+# START LOCAL DEVELOPMENT SERVER
+# --------------------------------------------------
 
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
-
-# Limit uploaded request size to 5 MB.
-app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
-
-# Start the local development server.
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
