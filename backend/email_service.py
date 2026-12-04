@@ -123,10 +123,12 @@ MarketSphere Team
     request = urllib.request.Request(
         "https://api.resend.com/emails",
         data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json"
-        },
+       headers={
+    "Authorization": f"Bearer {api_key}",
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "User-Agent": "MarketSphere-Mailer/1.0"
+},
         method="POST"
     )
 
