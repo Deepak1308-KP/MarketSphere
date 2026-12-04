@@ -766,7 +766,15 @@ Message:
             connection.close()
 
 # ===============================================================================
+
+# Configure Flask session security before starting the application.
+import os
+
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+
+# Limit uploaded request size to 5 MB.
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+
+# Start the local development server.
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
-    # Limit uploaded request size to 5 MB.
-    app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
